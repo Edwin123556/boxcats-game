@@ -32,7 +32,8 @@ h1,h2,h3,p{margin:0;font-weight:600}h2{font-size:31px;line-height:1.12;text-wrap
 #hud{position:absolute;inset:0 0 auto;pointer-events:none;padding:calc(8px + var(--sat)) 10px 0}
 #hud .in{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:10px;align-items:center;max-width:540px;margin:auto}
 #hud button{pointer-events:auto;width:44px;height:44px;border-radius:50%;background:var(--paper);display:grid;place-items:center;font-size:17px;box-shadow:0 3px 0 #b8a98a}
-#lab{display:flex;justify-content:space-between;font-size:16px;line-height:1.2;background:var(--ink);color:#fff;border-radius:11px 11px 0 0;padding:3px 12px 2px;font-variant-numeric:tabular-nums}
+#lab{white-space:nowrap;display:flex;justify-content:space-between;font-size:16px;line-height:1.2;background:var(--ink);color:#fff;border-radius:11px 11px 0 0;padding:3px 12px 2px;font-variant-numeric:tabular-nums}
+#ln{overflow:hidden;text-overflow:ellipsis;padding-right:6px}
 #bar{display:flex;height:16px;border-radius:0 0 11px 11px;overflow:hidden;background:#8f8576}
 #bar i{display:block;transition:width .25s linear}
 #toast{position:absolute;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:20px;padding:8px 17px;font-size:16px;white-space:nowrap;max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis;pointer-events:none}
@@ -44,6 +45,7 @@ h1,h2,h3,p{margin:0;font-weight:600}h2{font-size:31px;line-height:1.12;text-wrap
 .sk:active{transform:translateY(3px);box-shadow:0 1px 0 #a8733d}
 .sk svg{width:30px;height:30px;display:block}
 .sk.on{background:var(--ink);color:#fff}
+#ord{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}#ord .sk:disabled{opacity:.45}#fast.on{background:var(--org)!important;color:#fff}
 #low{height:52px;display:grid}
 #pct{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr));gap:6px;align-items:center}
 #pct span{font-size:16px;padding:0 4px 0 6px}
@@ -63,7 +65,7 @@ h1,h2,h3,p{margin:0;font-weight:600}h2{font-size:31px;line-height:1.12;text-wrap
   <button id="fast" aria-label="切換速度">1×</button>
 </div></header>
 <div id="toast" role="status" hidden></div>
-<footer id="dock" hidden><div id="sk"></div><div id="low"><div id="pct"><span>出動</span><button data-p="0.25">25%</button><button data-p="0.5">50%</button><button data-p="0.75">75%</button><button data-p="1">全部</button></div><div id="act" hidden></div></div></footer>
+<footer id="dock" hidden><div id="sk"></div><div id="ord" hidden></div><div id="low"><div id="pct"><span>出動</span><button data-p="0.25">25%</button><button data-p="0.5">50%</button><button data-p="0.75">75%</button><button data-p="1">全部</button></div><div id="act" hidden></div></div></footer>
 
 <style>
 #home{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;pointer-events:none;padding:calc(clamp(24px,6vh,58px) + var(--sat)) 20px 18px}
@@ -100,6 +102,9 @@ h1,h2,h3,p{margin:0;font-weight:600}h2{font-size:31px;line-height:1.12;text-wrap
 .cardx{width:100%;max-width:350px;background:var(--paper);border-radius:28px;text-align:center;box-shadow:0 8px 0 var(--ink);padding:22px 20px 22px;display:grid;gap:13px}
 .cardx p{font-size:18px;line-height:1.5;text-wrap:balance}
 .cardx .art{height:120px;margin:auto}
+.cardx .how{font-size:16px;line-height:1.5}.cardx .how b{display:block;font-size:17px;color:var(--blue)}.cardx .how br{display:none}
+.cardx textarea{font:600 14px/1.4 monospace;width:100%;height:84px;border:2px solid #c3b392;border-radius:14px;padding:8px 10px;background:#fff;color:var(--ink);resize:none;word-break:break-all;user-select:text;-webkit-user-select:text}
+.up1 .now{color:var(--ink)}.up1 .next{color:var(--blue)}
 .cardx .alt{background:#f4ecd9}
 .cardx .fishy{justify-content:center;font-size:24px}
 .stars{justify-content:center}
@@ -108,7 +113,7 @@ h1,h2,h3,p{margin:0;font-weight:600}h2{font-size:31px;line-height:1.12;text-wrap
   <header><h1>紙箱貓幫</h1><p>家裡的紙箱，全部都是我的</p></header>
   <nav><div id="prog"></div><button class="big" id="go">出發</button><button class="alt" id="cont" hidden></button>
   <div class="row"><button class="alt" id="toMap">選關</button><button class="alt" id="toUp">強化</button><button class="alt" id="toBook">圖鑑</button></div>
-  <div class="row"><button id="toRnd" style="min-height:44px;font-size:18px">隨機對戰</button><button id="snd" style="min-height:44px;font-size:18px">聲音：開</button></div></nav>
+  <div class="row"><button id="toRnd" style="min-height:44px;font-size:18px">隨機對戰</button><button id="bak" style="min-height:44px;font-size:18px">備份</button><button id="snd" style="min-height:44px;font-size:18px">聲音：開</button></div></nav>
 </section>
 <section id="map" class="sheet" hidden><header><button class="x" data-home aria-label="回首頁">‹</button><h2>選關</h2></header><div class="body" id="lvs"></div></section>
 <section id="ups" class="sheet" hidden><header><button class="x" data-home aria-label="回首頁">‹</button><h2>強化</h2><div class="fishy" id="rep"></div></header><div class="body"><div class="li" id="upl"></div></div></section>
