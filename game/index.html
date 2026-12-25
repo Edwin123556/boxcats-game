@@ -108,6 +108,10 @@ h1,h2,h3,p{margin:0;font-weight:600}h2{font-size:31px;line-height:1.12;text-wrap
 .cardx .alt{background:#f4ecd9}
 .cardx .fishy{justify-content:center;font-size:24px}
 .stars{justify-content:center}
+.tip{color:var(--mute);font-size:16px;margin-bottom:10px}
+#hard{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+#hard button{height:46px;border-radius:14px;background:#ecc48c;font-size:18px}
+#hard button[aria-pressed=true]{background:var(--org);color:#fff}
 </style>
 <section id="home">
   <header><h1>紙箱貓幫</h1><p>家裡的紙箱，全部都是我的</p></header>
@@ -118,7 +122,7 @@ h1,h2,h3,p{margin:0;font-weight:600}h2{font-size:31px;line-height:1.12;text-wrap
 <section id="map" class="sheet" hidden><header><button class="x" data-home aria-label="回首頁">‹</button><h2>選關</h2></header><div class="body" id="lvs"></div></section>
 <section id="ups" class="sheet" hidden><header><button class="x" data-home aria-label="回首頁">‹</button><h2>強化</h2><div class="fishy" id="rep"></div></header><div class="body"><div class="li" id="upl"></div></div></section>
 <section id="book" class="sheet" hidden><header><button class="x" data-home aria-label="回首頁">‹</button><h2>圖鑑</h2></header><div class="body" id="bk"></div></section>
-<section id="rnd" class="sheet" hidden><header><button class="x" data-home aria-label="回首頁">‹</button><h2>隨機對戰</h2></header><div class="body"><div class="li" id="rnds"></div></div></section>
+<section id="rnd" class="sheet" hidden><header><button class="x" data-home aria-label="回首頁">‹</button><h2>隨機對戰</h2></header><div class="body"><h3>黑森林</h3><p class="tip">四周是過不去的樹，每國只有一個隘口。先攻下隘口，才進得了腹地。</p><div id="hard"></div><div class="li" id="woods"></div><h3>一般房間</h3><div class="li" id="rnds"></div></div></section>
 <section id="veil" class="veil" hidden><div class="cardx" id="card"></div></section>
 </div>
 <script src="engine.js"></script>

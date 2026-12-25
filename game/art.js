@@ -95,6 +95,15 @@ const Art = (() => {
     if (k === 'pallet') { for (let i = 0; i < 3; i++) box(g, -X + 2 + i * (w - 12) / 2, Y - 8, 8, 7, 1, '#8a5a2e'); box(g, -X, Y - 12, w, 5, 1.4, '#b77b43'); for (const [x, y, c] of [[-X + 3, -4, '#d9a869'], [1, -4, '#ecc48c'], [-X + 12, -Y, '#d9a869']]) { box(g, x, y, w / 2 - 4, 13, 1.6, c); box(g, x + w / 4 - 4, y, 4, 13, 0, '#f6e3bd'); } }
     if (k === 'cone') { box(g, -X, Y - 6, w, 5, 2, '#d85a14'); poly(g, [[-9, Y - 5], [9, Y - 5], [2.4, -Y], [-2.4, -Y]], '#ff7a2f'); poly(g, [[-6.6, 4], [6.6, 4], [4.8, -3], [-4.8, -3]], '#fffdf7'); }
     if (k === 'drum') { box(g, -14, -Y + 5, 28, h - 8, 4, '#2f8f9d'); for (const y of [-6, 6]) box(g, -14.6, y, 29.2, 2.6, 1, '#1f6d79'); el(g, 0, -Y + 5, 14, 5, '#56b6c4'); el(g, 5, -Y + 4.4, 2.6, 1.4, '#1f6d79'); box(g, -10, -4, 4, 9, 1, '#8fd9e2'); }
+    // 黑森林：一整塊擠在一起的樹，走不過去
+    if (k === 'wood') {
+      box(g, -X - 3, -Y - 3, w + 6, h + 8, 9, '#1b3a30'); let q = Math.abs(Math.round(w * 7 + h * 13)) + 5; const R = () => (q = (q * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 6; i++) R();
+      const nx = Math.max(1, Math.round(w / 17)), ny = Math.max(1, Math.round(h / 14)); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const x = -X + (i + .5 + (j & 1 ? .22 : -.22)) * w / nx + (R() - .5) * 4, y = -Y + (j + 1) * h / ny + 1, z = .85 + R() * .3, c = R() < .5 ? ['#23563f', '#2f6d4c', '#4a8d60'] : ['#1f4d3f', '#296349', '#3f8060'];
+        if (R() < .82) { box(g, x - 1.8, y - 4, 3.6, 5, 1, '#5b4030'); for (const [a, b, s] of [[-4, 10, 11.5], [-10, 8.4, 10.5], [-16, 6.4, 10]]) { poly(g, [[x - b * z, y + a * z], [x, y + (a - s) * z], [x + b * z, y + a * z]], c[0]); poly(g, [[x - b * z, y + a * z], [x, y + (a - s) * z], [x + b * .15 * z, y + a * z]], c[1]); } line(g, [[x - 1.5 * z, y - 21 * z], [x - 4 * z, y - 17 * z]], c[2], 1.6); }
+        else { box(g, x - 2, y - 6, 4, 7, 1, '#5b4030'); el(g, x, y - 12 * z, 9.4 * z, 9 * z, c[0]); el(g, x - 2, y - 14 * z, 7 * z, 6.4 * z, c[1]); el(g, x - 3.4, y - 16 * z, 2.6, 2, c[2]); }
+      }
+    }
     // 院子
     if (k === 'pond') { el(g, 0, 0, X, Y, '#9aa38f'); for (let i = 0, n = Math.round((w + h) / 12); i < n; i++) { const a = i / n * 6.283; el(g, Math.cos(a) * (X - 5), Math.sin(a) * (Y - 5), 7, 5.6, ['#c3cabb', '#aeb6a4', '#d4d9cc'][i % 3]); } el(g, 0, 0, X - 10, Y - 9, '#3f9fc4'); el(g, 0, -1.4, X - 13, Y - 12, '#66bfdc'); el(g, -X * .3, -Y * .3, X * .24, Y * .1, '#c5ecf7'); for (const [a, b] of [[.35, .2], [-.4, .3]]) { el(g, a * X, b * Y, 9, 6, '#4aa35a'); poly(g, [[a * X, b * Y], [a * X + 9, b * Y - 4], [a * X + 9, b * Y + 1]], '#66bfdc'); } el(g, .1 * X, -.1 * Y, 6, 3, '#ff8a3c'); poly(g, [[.1 * X - 5, -.1 * Y], [.1 * X - 11, -.1 * Y - 3], [.1 * X - 11, -.1 * Y + 3]], '#ff8a3c'); }
     if (k === 'hedge') { box(g, -X, -Y, w, h, 9, '#2c7d48'); const q = 13; let r = 5; for (let y = -Y + 8; y < Y - 4; y += q) for (let x = -X + 8; x < X - 3; x += q) { r = (r * 73 + 19) % 101; el(g, x + r % 5 - 2, y + r % 4 - 2, 8.4, 7.4, r % 3 ? '#3f9a5a' : '#55b06c'); if (r % 9 === 1) { el(g, x, y - 2, 2.6, 2.6, '#fffdf7'); el(g, x, y - 2, 1.1, 1.1, '#ffc93c'); } } }
@@ -126,6 +135,13 @@ const Art = (() => {
   function gold(g, x, y, m = 1) { const f = r => Array.from({ length: 10 }, (_, i) => [Math.sin(i * .6283) * (i % 2 ? r * .5 : r), -5 - Math.cos(i * .6283) * (i % 2 ? r * .5 : r)]); at(g, x, y, m, q => { poly(q, f(12.5), INK); poly(q, f(9.4), '#ffc93c'); }); }
   function crown(g, x, y, m = 1) { at(g, x, y, m, q => { poly(q, [[-10, 0], [-12, -11], [-5.4, -6], [0, -14], [5.4, -6], [12, -11], [10, 0]], INK); poly(q, [[-8.4, -1.6], [-9.8, -8], [-4.8, -4], [0, -10.6], [4.8, -4], [9.8, -8], [8.4, -1.6]], '#ffc93c'); el(q, 0, -4, 1.7, 1.7, '#e8483b'); }); }
 
+  // 隘口：兩邊門柱，中間柵欄。open 是自己的，門開著
+  function gate(g, o, open, w = 78) {
+    const c = GANG[o], X = w / 2; if (!open) { for (let x = -X + 7; x < X - 4; x += 9.4) poly(g, [[x - 3.4, 13], [x - 3.4, -8], [x, -13], [x + 3.4, -8], [x + 3.4, 13]], x % 2 > .9 ? '#8a5a35' : '#9b6a40'); for (const y of [-4, 7]) line(g, [[-X + 4, y], [X - 4, y]], '#5f3d24', 3); }
+    else for (const q of [-1, 1]) for (let i = 0; i < 2; i++) poly(g, [[q * (X - 7 - i * 6) - 2.6, 13 - i * 2], [q * (X - 7 - i * 6) - 2.6, -6], [q * (X - 7 - i * 6), -10], [q * (X - 7 - i * 6) + 2.6, -6], [q * (X - 7 - i * 6) + 2.6, 13 - i * 2]], '#9b6a40');
+    for (const q of [-1, 1]) { box(g, q * X - 5, -24, 10, 40, 2.4, INK); box(g, q * X - 3.6, -22.6, 7.2, 37, 1.6, '#7a4f2e'); poly(g, [[q * X - 7, -23], [q * X, -30], [q * X + 7, -23]], c); }
+  }
+
   /* ---------- 地板 ---------- */
   function floor(g, room, x0, y0, x1, y1, seed = 7) {
     let r = seed * 131 + 9; const R = () => (r = (r * 16807) % 2147483647) / 2147483647, w = x1 - x0, h = y1 - y0;
@@ -148,17 +164,22 @@ const Art = (() => {
     if (room === 7) { // 院子：草皮和踏腳石
       for (let y = Math.floor(y0 / 50), i = y; y * 50 < y1; y++, i++) { g.fillStyle = i & 1 ? '#a9d18b' : '#b4d997'; g.fillRect(x0, y * 50, w, 50.5); } for (let i = 0, n = w * h / 700; i < n; i++) { const x = x0 + R() * w, y = y0 + R() * h; if (R() < .14) { for (let q = 0; q < 5; q++) el(g, x + Math.cos(q * 1.257) * 2.6, y + Math.sin(q * 1.257) * 2.6, 1.9, 1.9, '#fffdf7'); el(g, x, y, 1.6, 1.6, '#ffc93c'); } else { line(g, [[x - 2.4, y], [x - 3.6, y - 5]], '#86b86a', 1.4); line(g, [[x + 1, y], [x + 2.6, y - 6]], '#86b86a', 1.4); } }
     }
+    if (room === 9) { // 黑森林：林間空地，落葉和小草
+      g.fillStyle = '#b9c78c'; g.fillRect(x0, y0, w, h); for (let i = 0, n = w * h / 800; i < n; i++) el(g, x0 + R() * w, y0 + R() * h, 8 + R() * 26, 5 + R() * 13, R() < .5 ? '#c3d098' : '#aebd80', (R() - .5) * .6);
+      for (let i = 0, n = w * h / 620; i < n; i++) { const x = x0 + R() * w, y = y0 + R() * h, z = R(); if (z < .5) { line(g, [[x - 2, y], [x - 3, y - 4.5]], '#8ea763', 1.3); line(g, [[x + 1, y], [x + 2.4, y - 5]], '#8ea763', 1.3); } else if (z < .9) el(g, x, y, 2.6, 1.4, ['#c98f4a', '#b9763c', '#d6a95c'][Math.floor(R() * 3)], R() * 3); else { el(g, x, y - 2.4, 3, 2.2, '#d9583f'); el(g, x, y, 1.1, 1.6, '#fff3dc'); } }
+    }
     if (room === 8) { // 巷子：傍晚的紅磚人行道
       g.fillStyle = '#a99bb8'; g.fillRect(x0, y0, w, h); for (let y = Math.floor(y0 / 16); y * 16 < y1; y++) for (let x = Math.floor(x0 / 32) - 1; x * 32 < x1; x++) box(g, x * 32 + (y & 1) * 16 + .8, y * 16 + .8, 30.4, 14.4, 2, ['#bcaecb', '#b4a5c4', '#c5b8d2', '#b9a4bd'][Math.floor(R() * 4)]);
     }
   }
   function scene(g, s, w, h, map, inv) { // 地板、陽光、家具，畫一次就好
     g.save(); map(g); const [x0, y0, x1, y1] = inv; floor(g, s.lv.room, x0, y0, x1, y1, s.lv.seed % 97 + 3);
-    g.save(); g.transform(1, .34, -.42, 1, 150, -60); g.fillStyle = '#fff3b8'; g.globalAlpha = [.34, .34, .4, .2, .3, .3, .22, .3, 0][s.lv.room]; for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) g.fillRect(i * 88, j * 120 + 60, 78, 110); g.restore();
+    g.save(); g.transform(1, .34, -.42, 1, 150, -60); g.fillStyle = '#fff3b8'; g.globalAlpha = [.34, .34, .4, .2, .3, .3, .22, .3, 0, .16][s.lv.room]; for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) g.fillRect(i * 88, j * 120 + 60, 78, 110); g.restore();
+    if (s.lv.room === 9) { const m = 40; for (const [a, b] of [[x0 - 14, 1], [399, x1 + 14]]) if (b - a > 18) at(g, (a + b) / 2, (y0 + y1) / 2, 1, q => prop(q, 'wood', b - a, y1 - y0)); at(g, (x0 + x1) / 2, (y0 - m + 8) / 2, 1, q => prop(q, 'wood', x1 - x0 + 30, 8 - y0 + m)); at(g, (x0 + x1) / 2, (608 + y1 + m) / 2, 1, q => prop(q, 'wood', x1 - x0 + 30, y1 + m - 608)); } // 地圖外面也是森林
     for (const z of s.zone || []) zone(g, z);
     for (const r of s.robo || []) { g.strokeStyle = '#3c425888'; g.lineWidth = 3; g.lineCap = 'round'; g.setLineDash([2, 9]); g.beginPath(); r.p.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (r.loop) g.closePath(); g.stroke(); g.setLineDash([]); }
     (s.hole || []).forEach(([a, b, c, d], i) => { hole(g, a, b, i); hole(g, c, d, i); });
     for (const b of [...s.obs].sort((a, b) => a.y - b.y)) at(g, b.x, b.y, 1, q => prop(q, b.k, b.w, b.h)); g.restore();
   }
-  return { INK, GANG, FUR, el, box, line, poly, curve, at, cat, outlined, face, carton, base, gun, GUNY, prop, zone, belt, sprinkler, parcel, hole, robo, crown, gold, floor, scene };
+  return { INK, GANG, FUR, el, box, line, poly, curve, at, cat, outlined, face, carton, base, gun, GUNY, prop, zone, belt, sprinkler, parcel, hole, robo, crown, gold, gate, floor, scene };
 })();

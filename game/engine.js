@@ -29,6 +29,7 @@ const Cats = (() => {
     { rack: [110, 40], forklift: [58, 48], pallet: [48, 40], cone: [28, 34], drum: [34, 40], crate: [50, 42] },
     { pond: [112, 56], hedge: [100, 34], doghouse: [50, 48], shroom: [36, 34], can: [42, 36], plant: [38, 38] },
     { stall: [104, 50], scooter: [56, 44], lantern: [30, 44], gas: [30, 40], stool: [34, 34], crate: [50, 42] },
+    { wood: [60, 30], shroom: [36, 34] }, // 9 黑森林：只給對戰地圖用，不在 ROOMS 裡
   ];
 
   // 強化每一級加多少：生貓、力氣、腳程是比例，開局是隻數
@@ -60,12 +61,12 @@ const Cats = (() => {
     return s;
   }
 
-  // 手排的關卡。紙箱「x/y:o幫派 種類 等級 *王冠 !收快遞 =隻數」，擺設「名字/x/y/寬/高」，結尾 + 是點對稱再放一個
+  // 手排的關卡。紙箱「x/y:o幫派 種類 等級 *王冠 !收快遞 #隘口 =隻數」，擺設「名字/x/y/寬/高」，結尾 + 是點對稱再放一個
   const KEYS = { n: 'nest', g: 'gun', c: 'can', f: 'fort' };
   function laid(s, lv) {
     for (const w of lv.map.split(' ')) {
-      const [, x, y, o = 0, k = 'n', l, star, post, n, twin] = w.match(/^(\d+)\/(\d+)(?::(?:o(\d))?([ngcf])?(\d)?(\*)?(!)?(?:=(\d+))?)?(\+)?$/), L = +l || 0;
-      const one = (x, y) => s.nodes.push({ x, y, o: +o, k: KEYS[k], lv: L, n: (n ? +n : +o === 1 ? 14 : +o ? Math.round(11 + lv.d * 24) + (lv.plus | 0) : Math.round(8 + L * 6 + lv.d * 6)) + (+o === 1 ? s.mods.start : 0), busy: 0, pop: 0, cd: 0, a: -.6, out: null, ...(star ? { star: 1 } : {}), ...(post ? { post: 1 } : {}) });
+      const [, x, y, o = 0, k = 'n', l, star, post, gate, n, twin] = w.match(/^(\d+)\/(\d+)(?::(?:o(\d))?([ngcf])?(\d)?(\*)?(!)?(#)?(?:=(\d+))?)?(\+)?$/), L = +l || 0;
+      const one = (x, y) => s.nodes.push({ x, y, o: +o, k: KEYS[k], lv: L, n: (n ? +n : +o === 1 ? 14 : +o ? Math.round(11 + lv.d * 24) + (lv.plus | 0) : Math.round(8 + L * 6 + lv.d * 6)) + (+o === 1 ? s.mods.start : 0), busy: 0, pop: 0, cd: 0, a: -.6, out: null, ...(star ? { star: 1 } : {}), ...(post ? { post: 1 } : {}), ...(gate ? { gate: 1, nat: +o } : {}) });
       one(+x, +y); if (twin) one(W - x, H - y);
     }
     for (const w of (lv.put || '').split(' ').filter(Boolean)) { const [k, x, y, a, b] = w.replace('+', '').split('/'), [w0, h0] = PROPS[lv.room][k], one = (x, y) => s.obs.push({ k, x, y, w: +a || w0, h: +b || h0, turn: 0 }); one(+x, +y); if (w.endsWith('+')) one(W - x, H - y); }
@@ -89,30 +90,49 @@ const Cats = (() => {
 
   /* ---------- 路線：避開擺設和別人的紙箱 ---------- */
   const memo = new Map();
+  // lab 是森林切出來的區域，yard 是每個隘口後面的腹地屬於哪一塊
   function map(s) {
-    const key = s.lv.seed + '/' + s.lv.k + '/' + s.nodes.length + '/' + s.obs.length + '/' + s.nodes[s.nodes.length - 1].x + '/' + s.hole.length; let m = memo.get(key); if (m) return m; if (memo.size > 6) memo.clear();
+    const key = s.lv.seed + '/' + s.lv.k + '/' + s.nodes.length + '/' + s.obs.length + '/' + s.nodes[s.nodes.length - 1].x + '/' + s.hole.length + (s.lv.wood ? s.lv.wood + s.lv.flip : ''); let m = memo.get(key); if (m) return m; if (memo.size > 6) memo.clear();
     const wall = new Uint8Array(GW * GH), box = new Int8Array(GW * GH).fill(-1);
     for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const px = x * G + 5, py = y * G + 5, i = y * GW + x; if (px < 14 || px > W - 14 || py < 24 || py > H - 10) wall[i] = 1; for (const b of s.obs) if (Math.abs(px - b.x) < b.w / 2 + 13 && Math.abs(py - b.y) < b.h / 2 + 13) wall[i] = 1; s.nodes.forEach((n, j) => { if (Math.hypot(px - n.x, py - n.y) < 27) box[i] = j; }); }
-    m = { wall, box, paths: new Map() }; memo.set(key, m); return m;
+    m = { wall, box, paths: new Map(), gate: s.nodes.map(n => !!n.gate), gates: s.nodes.map((n, i) => i).filter(i => s.nodes[i].gate), lab: null }; if (m.gates.length) { m.lab = label(m); const two = m.gates.map(i => [-42, 42].map(d => m.lab[Math.floor((s.nodes[i].y + d) / G) * GW + Math.floor(s.nodes[i].x / G)])), all = two.flat(); m.yard = two.map(q => q.find(l => all.filter(k => k === l).length < 2)); } memo.set(key, m); return m;
+  }
+  // 把隘口全部當成關著，看地圖被森林切成幾塊。0 是牆或隘口，1 以後是各個區域
+  function label(m) {
+    const lab = new Uint8Array(GW * GH); let id = 0;
+    for (let i = 0; i < lab.length; i++) { const shut = j => m.wall[j] || (m.box[j] >= 0 && m.gate[m.box[j]]); if (lab[i] || shut(i)) continue; const q = [i]; lab[i] = ++id; while (q.length) { const c = q.pop(), x = c % GW; for (const j of [x > 0 ? c - 1 : -1, x < GW - 1 ? c + 1 : -1, c - GW, c + GW]) if (j >= 0 && j < lab.length && !lab[j] && !shut(j)) { lab[j] = id; q.push(j); } } }
+    return lab;
   }
   // 從 A 走到 B 的一段路；箱子把路全塞住時，才准從別人的箱子旁邊擠過去
-  function trace(s, A, B, a, b, through) {
+  // 有隘口的地圖：先找不必過隘口的路，找不到才穿過隘口。路線跟隘口現在是誰的無關，能不能過由 bar() 和 step() 決定
+  function trace(s, A, B, a, b, through, pry) {
     const m = map(s);
-    const bad = (x, y) => { if (x < 0 || y < 0 || x >= GW || y >= GH) return true; const i = y * GW + x, j = m.box[i]; if (j === a || j === b) return false; return m.wall[i] === 1 || (!through && j >= 0); };
+    const bad = (x, y) => { if (x < 0 || y < 0 || x >= GW || y >= GH) return true; const i = y * GW + x, j = m.box[i]; if (m.lab ? j >= 0 && !m.wall[i] && (j === a || j === b) : j === a || j === b) return false; return m.wall[i] === 1 || (!through && j >= 0 && !(pry && m.gate[j])); };
     const see = (p, q) => { const n = Math.ceil(dist(p, q) / 5); for (let i = 0; i <= n; i++) { const t = i / n; if (bad(Math.floor((p.x + (q.x - p.x) * t) / G), Math.floor((p.y + (q.y - p.y) * t) / G))) return false; } return true; };
     let pts = [A, B];
     if (!see(A, B)) {
       const S = Math.floor(A.y / G) * GW + Math.floor(A.x / G), T = Math.floor(B.y / G) * GW + Math.floor(B.x / G), cost = new Float32Array(GW * GH).fill(1e9), from = new Int32Array(GW * GH).fill(-1), open = [[0, S]], tx = T % GW, ty = Math.floor(T / GW); cost[S] = 0;
       while (open.length) { let bi = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i; const [, c] = open[bi]; open[bi] = open[open.length - 1]; open.pop(); if (c === T) break; const cx = c % GW, cy = Math.floor(c / GW);
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const x = cx + dx, y = cy + dy; if (bad(x, y) || (dx && dy && (bad(cx + dx, cy) || bad(cx, cy + dy)))) continue; const i = y * GW + x, g = cost[c] + (dx && dy ? 1.414 : 1); if (g < cost[i] - .001) { cost[i] = g; from[i] = c; open.push([g + Math.hypot(x - tx, y - ty), i]); } } }
-      if (from[T] < 0) return through ? { pts: [A, B], len: dist(A, B), lost: 1 } : trace(s, A, B, a, b, true);
+      if (from[T] < 0 && m.lab && !pry) return trace(s, A, B, a, b, through, true);
+      if (from[T] < 0) return through ? { pts: [A, B], len: dist(A, B), lost: 1 } : trace(s, A, B, a, b, true, pry);
       { const raw = [B]; for (let c = from[T]; c >= 0 && c !== S; c = from[c]) raw.push({ x: (c % GW) * G + 5, y: Math.floor(c / GW) * G + 5 }); raw.push(A); raw.reverse(); pts = [A]; let i = 0; while (i < raw.length - 1) { let j = raw.length - 1; while (j > i + 1 && !see(raw[i], raw[j])) j--; pts.push(raw[j]); i = j; } }
       for (let k = 0; k < 2; k++) { const o = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const p = pts[i], q = pts[i + 1]; if (i) o.push({ x: p.x * .8 + q.x * .2, y: p.y * .8 + q.y * .2 }); if (i < pts.length - 2) o.push({ x: p.x * .2 + q.x * .8, y: p.y * .2 + q.y * .8 }); } o.push(pts[pts.length - 1]); pts = o; }
     }
     const out = [{ x: pts[0].x, y: pts[0].y }]; let need = STEP;
     for (let i = 1; i < pts.length; i++) { let a = pts[i - 1]; const b = pts[i]; let l = dist(a, b); while (l >= need) { const t = need / l; a = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }; out.push(a); l = dist(a, b); need = STEP; } need -= l; }
-    return { pts: out, len: (out.length - 1) * STEP, through };
+    return m.lab ? doors(m, { pts: out, len: (out.length - 1) * STEP, through }, s, a, b, B) : { pts: out, len: (out.length - 1) * STEP, through };
   }
+  // 這條路依序穿過哪些隘口：[隘口, 走到門口的距離, 走到正中間的距離]
+  function doors(m, p, s, a, b, B) {
+    p.pass = []; let was = 0, w0 = 0; [...p.pts, B].forEach((q, i) => { const l = m.lab[Math.floor(q.y / G) * GW + Math.floor(q.x / G)]; if (!l) return; if (was && l !== was) { let g = -1, bd = 1e9, mid = 0; for (const j of m.gates) for (let k = w0; k <= i && k < p.pts.length; k++) { const d = dist(s.nodes[j], p.pts[k]); if (d < bd) { bd = d; g = j; mid = k; } } if (g !== a && g !== b) p.pass.push([g, w0 * STEP, mid * STEP]); } was = l; w0 = i; });
+    return p;
+  }
+  // 幫派 o 走這條路，會先被哪個隘口擋下來；沒有就是 -1
+  const barOn = (s, o, p) => { if (p.pass) for (const [g] of p.pass) if (s.nodes[g].o !== o) return g; return -1; };
+  const bar = (s, o, a, b) => s.lv.wood ? barOn(s, o, route(s, a, b)) : -1;
+  // o 有沒有辦法從自己的某個箱子走到 b
+  const reach = (s, o, b) => !s.lv.wood || s.nodes.some((n, i) => n.o === o && i !== b && bar(s, o, i, b) < 0);
   function route(s, a, b) {
     const m = map(s), key = a * 64 + b; let r = m.paths.get(key); if (r) return r;
     const A = s.nodes[a], B = s.nodes[b], bad = p => (p.through ? 400 : 0) + (p.lost ? 5000 : 0) + p.len; r = trace(s, A, B, a, b); r.jump = -1;
@@ -132,7 +152,8 @@ const Cats = (() => {
   /* ---------- 指令 ---------- */
   // 一次出兵最多畫 CROWD 隻，人多的時候一隻代表好幾隻（c.m），所以幾千隻也只要三四秒就走完
   const CROWD = 64;
-  function send(s, a, b, share = 1) { const n = s.nodes[a]; if (a === b || !n || !n.o || !s.nodes[b]) return false; const c = Math.floor(n.n * share + .001); if (c < 1) return false; n.out = { to: b, left: c, cd: 0, m: Math.max(1, Math.ceil(c / CROWD)) }; s.ev.push({ k: 'send', x: n.x, y: n.y, o: n.o }); return true; }
+  function send(s, a, b, share = 1) { const n = s.nodes[a]; if (a === b || !n || !n.o || !s.nodes[b]) return false; const g = bar(s, n.o, a, b); if (g >= 0) b = g; // 隘口在別人手上，過不去，改成先攻隘口
+     const c = Math.floor(n.n * share + .001); if (c < 1) return false; n.out = { to: b, left: c, cd: 0, m: Math.max(1, Math.ceil(c / CROWD)) }; s.ev.push({ k: 'send', x: n.x, y: n.y, o: n.o }); return true; }
   function can(s, i, what) { const n = s.nodes[i]; if (!n || !n.o || n.busy > 0) return false; if (what === 'up') return n.lv < 2 && n.n >= UPCOST[n.lv]; return what !== n.k && n.n >= SWAP; }
   function work(s, i, what) { if (!can(s, i, what)) return false; const n = s.nodes[i]; if (what === 'up') { n.n -= UPCOST[n.lv]; n.lv++; } else { n.n -= SWAP; n.k = what; n.lv = 0; } n.busy = 1.6; n.pop = 1; s.ev.push({ k: 'work', x: n.x, y: n.y, o: n.o, up: what === 'up' }); return true; }
 
@@ -148,16 +169,27 @@ const Cats = (() => {
   const jobSize = (s, w) => w.k === 'hold' ? LINE : w.k === 'bug' ? 8 : Math.max(8, Math.min(30, Math.round(route(s, w.a, w.b).len / 9)));
   function canJob(s, k, a, b, x, y) {
     const A = s.nodes[a], B = s.nodes[b]; if (!A || A.o !== 1 || !JOBS[k]) return false;
-    if (k === 'hold') { const i = Math.floor(y / G) * GW + Math.floor(x / G), m = map(s); return x > 14 && x < W - 14 && y > 24 && y < H - 10 && !m.wall[i] && m.box[i] < 0; }
+    if (k === 'hold') { const i = Math.floor(y / G) * GW + Math.floor(x / G), m = map(s); return x > 14 && x < W - 14 && y > 24 && y < H - 10 && !m.wall[i] && m.box[i] < 0 && (!m.lab || barOn(s, 1, post(s, { a, x: Math.round(x), y: Math.round(y) })) < 0); }
+    if (A && B && a !== b && bar(s, 1, a, b) >= 0) return false; // 隘口還沒打下來
     return a !== b && !!B && (k === 'bug' ? B.o > 1 : B.o === 1) && !(k === 'walk' && s.jobs.some(w => w.k === 'walk' && w.a === b && w.b === a)) && !(k === 'feed' && s.jobs.some(w => w.k === 'feed' && w.a === b && w.b === a));
   }
   function job(s, k, a, b, x, y) { if (!canJob(s, k, a, b, x, y)) return false; endJob(s, a); const w = { id: s.id++, k, a, cd: 0, n: 0, m: 0 }; if (k === 'hold') { w.x = Math.round(x); w.y = Math.round(y); } else w.b = b; s.jobs.push(w); s.ev.push({ k: 'job', x: s.nodes[a].x, y: s.nodes[a].y, job: k }); return true; }
   // 取消後，路上的貓走回派牠出來的箱子
-  function drop(s, w) { s.jobs = s.jobs.filter(q => q !== w); for (const c of s.cats) if (c.w === w.id) { c.w = 0; if (w.k !== 'walk') { c.px = Math.round(c.x / G) * G; c.py = Math.round(c.y / G) * G; c.b = w.a; c.d = 0; c.st = 0; } } }
+  function drop(s, w) { s.jobs = s.jobs.filter(q => q !== w); for (const c of s.cats) if (c.w === w.id) { c.w = 0; if (w.k !== 'walk') { c.px = Math.round(c.x / G) * G; c.py = Math.round(c.y / G) * G; if (s.lv.wood) snap(s, c); c.b = w.a; c.d = 0; c.st = 0; } } }
+  // 命令的路被隘口擋住：先停著不再派貓，隘口搶回來就接著做
+  const stuck = (s, w) => !s.lv.wood ? -1 : barOn(s, 1, w.k === 'hold' ? post(s, w) : route(s, w.a, w.b));
+  function snap(s, c) { // 起點落在樹邊就挪到最近的空地，免得找不到路
+    const m = map(s); let bd = 1e9; for (let i = 0; i < m.lab.length; i++) if (m.lab[i]) { const x = (i % GW) * G + 5, y = Math.floor(i / GW) * G + 5, d = Math.hypot(x - c.x, y - c.y); if (d < bd) { bd = d; c.px = x; c.py = y; } }
+  }
   function endJob(s, a) { const w = jobOf(s, a); if (w) drop(s, w); return !!w; }
   // 守線的位置：以目標點為中心，跟來的方向垂直排開，撞到家具就往旁邊擠
   function slots(s, w) {
     const m = map(s), key = 's' + w.a + ',' + w.x + ',' + w.y; let r = m.paths.get(key); if (r) return r; const p = post(s, w).pts, e = p[p.length - 1], q = p[Math.max(0, p.length - 8)], l = dist(e, q) || 1, nx = -(e.y - q.y) / l, ny = (e.x - q.x) / l; r = [];
+    if (m.lab) { // 有森林牆的地圖：只能站在同一塊空地、中間沒有隔著牆的地方，一排站不下就往後排
+      const c0 = (x, y) => m.lab[Math.floor(y / G) * GW + Math.floor(x / G)], me = c0(w.x, w.y), ok = (x, y) => { if (x < 10 || x > W - 10 || y < 20 || y > H - 10) return false; for (let i = 0; i <= 12; i++) { const u = w.x + (x - w.x) * i / 12, v = w.y + (y - w.y) * i / 12; if (m.wall[Math.floor(v / G) * GW + Math.floor(u / G)]) return false; } return !me || c0(x, y) === me; };
+      for (let row = 0; row < 6 && r.length < LINE; row++) for (let i = 0; r.length < LINE && i < 14; i++) { const o = (i & 1 ? 1 : -1) * Math.ceil(i / 2) * 11, back = row * 11, x = w.x + nx * o - ny * back, y = w.y + ny * o + nx * back; if (ok(x, y)) r.push({ x, y }); }
+      m.paths.set(key, r); return r;
+    }
     for (let i = 0; r.length < LINE && i < 60; i++) { const o = (i & 1 ? 1 : -1) * Math.ceil(i / 2) * 11, back = i < 40 ? 0 : 12, x = w.x + nx * o - ny * back, y = w.y + ny * o + nx * back, c = Math.floor(y / G) * GW + Math.floor(x / G); if (x > 10 && x < W - 10 && y > 20 && y < H - 10 && !m.wall[c]) r.push({ x, y }); }
     m.paths.set(key, r); return r;
   }
@@ -171,7 +203,7 @@ const Cats = (() => {
     for (const w of [...s.jobs]) {
       const A = s.nodes[w.a], B = s.nodes[w.b]; if (A.o !== 1 || (w.k === 'bug' ? B.o < 2 : B && B.o !== 1)) { drop(s, w); continue; }
       if (w.k === 'bug' && w.at) { B.bug += w.r; if ((w.tick = (w.tick || 0) + dt) > 1) { w.tick = 0; const L = s.cats.filter(c => c.w === w.id && c.st); let q = Math.max(1, Math.round(L.reduce((a, c) => a + c.m, 0) * .04)); for (const c of L) { const k = Math.min(q, c.m); c.m -= k; q -= k; if (c.m < 1) { c.gone = 1; s.ev.push({ k: 'poof', x: c.x, y: c.y, o: 1 }); } if (!q) break; } } }
-      if ((w.cd -= dt) > 0) continue;
+      if ((w.cd -= dt) > 0) continue; if (stuck(s, w) >= 0) { w.cd = .5; continue; }
       if (w.k === 'feed') { w.cd = 3; if (!A.out && !(A.busy > 0) && A.n >= KEEP + 8) send(s, w.a, w.b, (A.n - KEEP) / A.n); continue; }
       w.cd = .28; const size = jobSize(s, w), each = Math.max(1, Math.round(home(s, w) * PART[w.k] / size)); if (w.n >= size && (w.k === 'walk' || w.m >= size * each * .8 || w.n > size + 3)) continue;
       const [a, b] = w.k === 'walk' && B.n > A.n ? [w.b, w.a] : [w.a, w.b ?? w.a], n = s.nodes[a]; if (n.n < 6 || n.busy > 0) continue; const m = Math.min(each, Math.floor(n.n) - 5); n.n -= m;
@@ -182,6 +214,7 @@ const Cats = (() => {
   // 已經就位的貓：守線站在自己的格子，騷擾繞著箱子轉。回傳 true 表示不用再走路線
   function stand(s, c, w, dt) {
     if (w.k === 'hold') { const L = slots(s, w), q = L[c.sl % L.length] || w, dx = q.x - c.x, dy = q.y - c.y, l = Math.hypot(dx, dy); if (l > 1) { const v = Math.min(l, SPEED * dt); c.x += dx / l * v; c.y += dy / l * v; c.dx = dx / l; c.dy = dy / l; } else c.idle = 1; }
+    else if (s.nodes[w.b].gate) { const B = s.nodes[w.b], P = route(s, w.a, w.b).pts, q = P[Math.max(0, P.length - 12)], side = Math.sign(q.y - B.y) || 1; c.g += dt * 1.3; const u = Math.sin(c.g + c.id * 1.7) * .62, x = B.x + Math.sin(u) * 56, y = B.y + side * Math.cos(u) * 56; c.dx = Math.cos(c.g + c.id * 1.7); c.dy = 0; c.x = x; c.y = y; }
     else { const B = s.nodes[w.b]; c.g += SPEED * 1.2 / RING * dt; const x = B.x + Math.cos(c.g) * RING, y = B.y + 4 + Math.sin(c.g) * RING * .82; c.dx = -Math.sin(c.g); c.dy = Math.cos(c.g); c.x = x; c.y = y; }
   }
   function settle(s, c, w) { // 剛走到：有空位就站進去，滿了就併到人最少的那隻
@@ -207,11 +240,12 @@ const Cats = (() => {
   function take(s, i, o) { const n = s.nodes[i], was = n.o; n.o = o; n.out = null; n.pop = 1; n.busy = 0; s.ev.push({ k: 'take', x: n.x, y: n.y, o, was }); }
 
   function step(s, dt) {
-    if (s.over) return; s.t += dt; s.nap = Math.max(0, s.nap - dt); s.nip = Math.max(0, s.nip - dt); s.dome = Math.max(0, s.dome - dt); const N = s.nodes, asleep = o => s.nap > 0 && o > 1, wind = windAt(s), robo = s.robo.map(r => roboAt(r, s.t)), wash = s.spray.filter(w => sprayAt(w, s.t) === 2), post = s.lv.gift;
+    if (s.over) return; s.t += dt; s.nap = Math.max(0, s.nap - dt); s.nip = Math.max(0, s.nip - dt); s.dome = Math.max(0, s.dome - dt); const N = s.nodes, asleep = o => s.nap > 0 && o > 1, wind = windAt(s), robo = s.robo.map(r => roboAt(r, s.t)), wash = s.spray.filter(w => sprayAt(w, s.t) === 2), post = s.lv.gift, tired = !s.lv.wood ? 1 : s.lv.hard > 1 ? Math.max(.6, 1 - Math.max(0, s.t - 720) / 600) : Math.max(.45, 1 - Math.max(0, s.t - 480) / 600); // 黑森林打超過 8 分鐘（兇猛 12 分鐘），對手慢慢累了，生貓變慢，才不會僵持到底
+    
     if (post && Math.floor(s.t / post.p) > Math.floor((s.t - dt) / post.p)) N.forEach(n => { if (n.post && n.o) { n.n = Math.min(CAP, n.n + Math.max(post.n, Math.round(n.n * .1))); n.pop = 1; s.ev.push({ k: 'gift', x: n.x, y: n.y, o: n.o, n: post.n }); } });
     N.forEach((n, i) => {
       n.pop = Math.max(0, n.pop - dt * 3); n.kick = Math.max(0, (n.kick || 0) - dt * 5); if (!n.o) return; const K = KIND[n.k]; if (asleep(n.o)) return; if (n.busy > 0) { n.busy -= dt; }
-      else { const m = n.o === 1 ? (s.auto ? 1 : s.mods.rate) : s.auto ? 1 : (.35 + s.d * 1.3) * (n.n > K.soft[n.lv] ? .3 : 1); // 對手囤太多就生得慢，免得慢慢玩的人越拖越難打
+      else { const m = n.o === 1 ? (s.auto ? 1 : s.mods.rate) : s.auto ? 1 : (.35 + s.d * 1.3) * (n.n > K.soft[n.lv] ? .3 : 1) * tired; // 對手囤太多就生得慢，免得慢慢玩的人越拖越難打
         n.n = Math.min(CAP, n.n + K.rate[n.lv] * m * (1 - Math.min(SLOW, n.bug || 0)) * dt); }
       if (n.out) { n.out.cd -= dt; while (n.out && n.out.cd <= 0) { const m = n.out.m || 1; let row = 0; for (let j = 0; j < 4; j++) { const q = Math.min(m, n.out.left, Math.floor(n.n)); if (q < 1) break; s.cats.push({ id: s.id++, o: n.o, a: i, b: n.out.to, d: 10, lane: (j - 1.5) * 8.5, x: n.x, y: n.y, dx: 0, dy: 1, ph: rnd(s), m: q }); n.n -= q; n.out.left -= q; row += q; } if (!row) { n.out = null; break; } n.out.cd += n.out.left > 60 * m ? .16 : .24; if (n.o === 1) s.sent += row; if (n.out.left < 1) n.out = null; } }
       if (n.k === 'gun' && !(n.busy > 0)) { n.cd -= dt; if (n.cd <= 0) { let best = null, bd = KIND.gun.range[n.lv]; for (const c of s.cats) if (!c.gone && c.o !== n.o) { const d = dist(c, n); if (d < bd) { bd = d; best = c; } } if (best) { n.cd = KIND.gun.cd[n.lv]; n.a = Math.atan2(best.y - n.y, best.x - n.x); n.kick = 1; best.m = (best.m || 1) - KIND.gun.jet[n.lv]; if (best.m < 1) best.gone = 1; s.ev.push({ k: 'squirt', x: n.x, y: n.y, tx: best.x, ty: best.y, o: best.o }); } } }
@@ -220,18 +254,23 @@ const Cats = (() => {
     const by = new Map(s.jobs.map(w => [w.id, w]));
     const pw = [0, 1, 2, 3, 4].map(o => o ? power(s, o) : 1);
     clash(s, pw, asleep);
+    function blow(c, i) { // 一隻貓走進箱子：自己人就住下來，別人的就打
+      c.gone = 1; const t = N[i];
+      const m = c.m || 1; if (t.o === c.o) { t.n = Math.min(CAP, t.n + m); return; } if (s.dome && t.o === 1) { s.ev.push({ k: 'poof', x: c.x, y: c.y, o: c.o }); return; }
+      if (c.o === 1 && t.o > 1) s.mad = 1; const hurt = pw[c.o] / KIND[t.k].def[t.lv]; t.n -= m * hurt; t.pop = Math.max(t.pop, .3); s.ev.push({ k: 'hit', x: c.x, y: c.y, o: c.o, i, n: m * hurt }); if (t.n < 0) { t.n = Math.max(1, Math.floor(-t.n / hurt)); take(s, i, c.o); }
+    }
     for (const c of s.cats) {
-      if (c.gone || asleep(c.o)) continue; const w = c.w ? by.get(c.w) : null, p = c.st && w ? null : pathOf(s, c), me = c.o === 1 && !s.auto; 
+      if (c.gone || asleep(c.o)) continue; const w = c.w ? by.get(c.w) : null, p = c.st && w ? null : pathOf(s, c), me = c.o === 1 && !s.auto; let hitG = -1;
       if (!p) stand(s, c, w, dt); else {
-        c.d += SPEED * (me ? s.mods.speed * (s.nip ? 1.9 : 1) : 1) * pace(s, c.x, c.y, c.dx, c.dy) * (wind ? 1 + wind.x * c.dx + wind.y * c.dy : 1) * dt; c.z = p.jump < 0 ? 1 : Math.max(.12, Math.min(1, Math.abs(c.d - (p.jump + .5) * STEP) / 16)); const q = at(p, c.d), side = c.z * c.lane * Math.max(0, Math.min(1, Math.min(c.d - 6, p.len - c.d) / 30)); c.x = q.x - q.dy * side; c.y = q.y + q.dx * side; c.dx = q.dx; c.dy = q.dy; }
+        c.d += SPEED * (me ? s.mods.speed * (s.nip ? 1.9 : 1) : 1) * pace(s, c.x, c.y, c.dx, c.dy) * (wind ? 1 + wind.x * c.dx + wind.y * c.dy : 1) * dt; c.z = p.jump < 0 ? 1 : Math.max(.12, Math.min(1, Math.abs(c.d - (p.jump + .5) * STEP) / 16)); if (p.pass && p.pass.length) for (const [g, d0, d1] of p.pass) if (c.d >= d0 && c.d <= d1 + 6 && N[g].o !== c.o) { hitG = g; break; }
+        const q = at(p, c.d), side = c.z * c.lane * Math.max(0, Math.min(1, Math.min(c.d - 6, p.len - c.d) / 30)); c.x = q.x - q.dy * side; c.y = q.y + q.dx * side; c.dx = q.dx; c.dy = q.dy; }
       if (robo.some(r => Math.hypot(r.x - c.x, r.y - c.y) < ROBO)) { c.gone = 1; s.ev.push({ k: 'sweep', x: c.x, y: c.y, o: c.o }); continue; }
       if (wash.some(w => Math.hypot(w.x - c.x, w.y - c.y) < w.r)) { c.gone = 1; s.ev.push({ k: 'poof', x: c.x, y: c.y, o: c.o }); continue; }
       if (!p) continue;
+      if (hitG >= 0) { blow(c, hitG); continue; } // 隘口不是自己的，誰都走不過去，直接打起來
       if (w && w.k !== 'walk') { if (c.d > p.len - (w.k === 'bug' ? RING + 4 : 6)) settle(s, c, w); continue; }
       if (w && c.d > p.len - 26) { relieve(s, c, w, s.nodes[c.b]); [c.a, c.b] = [c.b, c.a]; c.d = 26; continue; }
-      if (c.d < p.len - 20) continue; c.gone = 1; const t = N[c.b];
-      const m = c.m || 1; if (t.o === c.o) { t.n = Math.min(CAP, t.n + m); continue; } if (s.dome && t.o === 1) { s.ev.push({ k: 'poof', x: c.x, y: c.y, o: c.o }); continue; }
-      const hurt = pw[c.o] / KIND[t.k].def[t.lv]; t.n -= m * hurt; t.pop = Math.max(t.pop, .3); s.ev.push({ k: 'hit', x: c.x, y: c.y, o: c.o, i: c.b, n: m * hurt }); if (t.n < 0) { t.n = Math.max(1, Math.floor(-t.n / hurt)); take(s, c.b, c.o); }
+      if (c.d < p.len - 20) continue; blow(c, c.b);
     }
     s.cats = s.cats.filter(c => !c.gone);
     if (!s.nap || s.auto) for (let o = s.auto ? 1 : 2; o <= 4; o++) { s.think[o] -= dt; if (s.think[o] <= 0) { s.think[o] = (3.4 - 2.75 * s.d) * (.75 + rnd(s) * .5); think(s, o, s.d); } }
@@ -249,20 +288,23 @@ const Cats = (() => {
   }
 
   /* ---------- 對手的腦袋 ---------- */
+  const GUARD = .5; // 隘口至少留這個比例的人
   // 開場 CALM 秒內對手只搶沒人要的箱子，不會衝你的老家，讓人有時間慢慢佈置
-  const CALM = 40;
+  // 黑森林：隘口擋住的箱子打不到，先不考慮；離敵人多遠要照路走，不能隔著森林算直線；隘口自己要留人守
+  const CALM = 40, CALM2 = 75; // 黑森林給久一點，先把腹地蓋起來；你先動手，牠們就不客氣了
   function think(s, o, d) {
-    const shy = o !== 1 && s.t < CALM && s.goal?.k !== 'guard';
+    const wood = s.lv.wood, can2 = (i, k) => !wood || i === k || bar(s, o, i, k) < 0;
+    const shy = o !== 1 && (wood ? s.t < CALM2 && !s.mad : s.t < CALM) && s.goal?.k !== 'guard';
     const N = s.nodes, inn = N.map(() => ({ me: 0, foe: 0 })); for (const c of s.cats) if (!c.w) c.o === o ? inn[c.b].me += c.m || 1 : inn[c.b].foe += c.m || 1; N.forEach(n => { if (n.out) n.o === o ? inn[n.out.to].me += n.out.left : inn[n.out.to].foe += n.out.left; });
-    const mine = N.map((_, i) => i).filter(i => N[i].o === o && !N[i].out); if (!mine.length) return; const pw = power(s, o), spare = i => Math.max(0, N[i].n - (d > .25 ? inn[i].foe : 0) - 1 - (o === 1 ? 0 : d * 5) - (N[i].star ? KIND[N[i].k].soft[N[i].lv] * .4 : 0)), foes = N.map((_, i) => i).filter(i => N[i].o && N[i].o !== o), edge = i => foes.length ? Math.min(...foes.map(j => dist(N[i], N[j]))) : 999;
-    if (d > .28) for (const i of mine) { const gap = inn[i].foe - N[i].n * KIND[N[i].k].def[N[i].lv] - inn[i].me; if (gap > 0 && gap < 40) { const h = mine.filter(j => j !== i && spare(j) > gap + 2).sort((a, b) => dist(N[a], N[i]) - dist(N[b], N[i]))[0]; if (h != null) { send(s, h, i, Math.min(1, (gap + 3) / N[h].n)); return; } } }
+    const mine = N.map((_, i) => i).filter(i => N[i].o === o && !N[i].out); if (!mine.length) return; const pw = power(s, o), spare = i => Math.max(0, N[i].n - (d > .25 ? inn[i].foe : 0) - 1 - (o === 1 ? 0 : d * 5) - (N[i].star ? KIND[N[i].k].soft[N[i].lv] * .4 : 0) - (N[i].gate ? KIND[N[i].k].soft[N[i].lv] * GUARD : 0)), foes = N.map((_, i) => i).filter(i => N[i].o && N[i].o !== o), edge = i => foes.length ? Math.min(...foes.map(j => wood ? route(s, i, j).len : dist(N[i], N[j]))) : 999;
+    if (d > .28) for (const i of mine) { const gap = inn[i].foe - N[i].n * KIND[N[i].k].def[N[i].lv] - inn[i].me; if (gap > 0 && gap < (N[i].gate ? 120 : 40)) { const h = mine.filter(j => j !== i && spare(j) > gap + 2 && can2(j, i)).sort((a, b) => dist(N[a], N[i]) - dist(N[b], N[i]))[0]; if (h != null) { send(s, h, i, Math.min(1, (gap + 3) / N[h].n)); return; } } }
     const plans = []; N.forEach((t, k) => {
-      if (t.o === o || (shy && t.o === 1)) return; const near = mine.slice().sort((a, b) => route(s, a, k).eff - route(s, b, k).eff), team = d < .3 ? 1 : d < .6 ? 2 : 4, K = KIND[t.k]; let have = 0, need = 0; const use = [];
+      if (t.o === o || (shy && t.o === 1)) return; const near = mine.filter(i => can2(i, k)).sort((a, b) => route(s, a, k).eff - route(s, b, k).eff), team = d < .3 ? 1 : d < .6 ? 2 : wood ? 7 : 4, K = KIND[t.k]; let have = 0, need = 0; const use = [];
       for (const i of near.slice(0, team)) { const p = route(s, i, k), L = p.eff; need = ((t.n + (t.o ? K.rate[t.lv] * L / SPEED * .8 : 0)) * K.def[t.lv] / pw) + (d > .35 ? danger(s, i, k, o) + p.robo * 5 : 0) + 3 - inn[k].me; if (spare(i) < 4) continue; use.push(i); have += spare(i); if (have >= need) break; }
       if (need <= 0 || have < need || !use.length) return;
       // 路上會淋到水就先等等
       if (d > .5 && use.some(i => route(s, i, k).wash.some(([w, a, l]) => [0, .5, 1].some(q => sprayAt(w, s.t + a + l * q) === 2)))) return;
-      const val = (t.star ? s.goal?.k === 'boss' ? 8 : 40 : 0) + (t.post ? 16 : 0) + { nest: 22 * K.rate[t.lv], gun: 16, can: 20, fort: 14 }[t.k]; plans.push({ k, use, need, have, v: (val + (t.o ? 9 : 0)) / (need + route(s, use[0], k).eff * .06 + 6) * (1 + (rnd(s) - .5) * (1.1 - d)) });
+      const val = (t.star ? s.goal?.k === 'boss' ? 8 : 40 : 0) + (t.post ? 16 : 0) + (t.gate ? (t.nat === o ? 60 : t.o ? 24 : 12) : 0) + { nest: 22 * K.rate[t.lv], gun: 16, can: 20, fort: 14 }[t.k]; plans.push({ k, use, need, have, v: (val + (t.o ? 9 : 0)) / (need + route(s, use[0], k).eff * .06 + 6) * (1 + (rnd(s) - .5) * (1.1 - d)) });
     });
     const full = i => N[i].n / KIND[N[i].k].soft[N[i].lv], safe = mine.filter(i => !inn[i].foe && !(N[i].busy > 0));
     // 有餘力就升級、改建
@@ -270,7 +312,7 @@ const Cats = (() => {
     if (d > .4 && safe.length > 3 && rnd(s) < .16) { const cnt = k => mine.filter(i => N[i].k === k).length, nests = safe.filter(i => N[i].k === 'nest' && N[i].n > SWAP + 6 && N[i].lv === 0); if (nests.length > 2) { const k = cnt('gun') < mine.length * .2 ? 'gun' : cnt('can') < mine.length * .2 ? 'can' : null; if (k) { nests.sort((a, b) => edge(a) - edge(b)); work(s, k === 'gun' ? nests[0] : nests[nests.length - 1], k); return; } } }
     const meet = p => { const P = route(s, p.use[0], p.k).pts; let n = 0; for (const c of s.cats) if (c.o !== o) for (let i = 4; i < P.length - 4; i += 5) if (Math.abs(P[i].x - c.x) < 24 && Math.abs(P[i].y - c.y) < 24) { n += c.m || 1; break; } return n; }; // 路上會撞見幾隻敵貓
     if (plans.length) { plans.sort((a, b) => b.v - a.v); let p = plans[0]; if (d > .35) { for (const q of plans.slice(0, 4)) { q.m = meet(q) * .8; if (q.have >= q.need + q.m) { p = q; break; } p = null; } if (!p) return; p.need += p.m; } const share = Math.min(1, p.need * 1.18 / p.have); for (const i of p.use) send(s, i, p.k, Math.min(1, spare(i) * share / N[i].n)); return; }
-    const lot = mine.filter(i => full(i) > .92 && !(N[i].k === 'gun' && edge(i) < 130)); if (lot.length && foes.length && !shy) { const front = mine.slice().sort((a, b) => edge(a) - edge(b))[0], i = lot[Math.floor(rnd(s) * lot.length)]; if (i !== front && full(front) < 1.6) send(s, i, front, .7); else send(s, i, foes.sort((a, b) => N[a].n * KIND[N[a].k].def[N[a].lv] - N[b].n * KIND[N[b].k].def[N[b].lv])[0], .9); }
+    const hit = wood ? foes.filter(j => !(shy && N[j].o === 1) && mine.some(i => can2(i, j))) : foes, lot = mine.filter(i => full(i) > .92 && !(N[i].k === 'gun' && edge(i) < 130)); if (lot.length && foes.length && !shy) { const front = mine.slice().sort((a, b) => edge(a) - edge(b))[0], i = lot[Math.floor(rnd(s) * lot.length)]; if (i !== front && full(front) < (wood ? 2.2 : 1.6) && can2(i, front)) send(s, i, front, .7); else if (hit.length) send(s, i, hit.sort((a, b) => N[a].n * KIND[N[a].k].def[N[a].lv] - N[b].n * KIND[N[b].k].def[N[b].lv])[0], .9); }
   }
 
   /* ---------- 星星：兩條路，取比較好的那條 ---------- */
@@ -292,7 +334,7 @@ const Cats = (() => {
     nip:  s => { s.nip = 8; },
     dome: s => { s.dome = 6; },
     ball: (s, x, y) => { s.cats = s.cats.filter(c => { const out = c.o !== 1 && Math.hypot(c.x - x, c.y - y) < 66; if (out) s.ev.push({ k: 'poof', x: c.x, y: c.y, o: c.o }); return !out; }); s.nodes.forEach(n => { if (n.o !== 1 && Math.hypot(n.x - x, n.y - y) < 66) { n.n = Math.max(0, n.n - Math.max(15, n.n * .3)); n.pop = .7; } }); },
-    fish: (s, x, y) => { let b = -1, bd = 46; s.nodes.forEach((n, i) => { const d = Math.hypot(n.x - x, n.y - y); if (n.o !== 1 && d < bd) { bd = d; b = i; } }); if (b < 0) return false; s.nodes[b].n = Math.max(1, s.nodes[b].n); take(s, b, 1); },
+    fish: (s, x, y) => { let b = -1, bd = 46; s.nodes.forEach((n, i) => { const d = Math.hypot(n.x - x, n.y - y); if (n.o !== 1 && d < bd) { bd = d; b = i; } }); if (b < 0 || !reach(s, 1, b)) return false; s.nodes[b].n = Math.max(1, s.nodes[b].n); take(s, b, 1); },
   };
   const AIMED = { ball: 1, fish: 1 };
   function skill(s, k, x, y) { if (s.over || SKILL[k](s, x, y) === false) return false; s.used++; s.ev.push({ k: 'skill', id: k, x, y }); return true; }
@@ -384,6 +426,29 @@ const Cats = (() => {
   const LEVELS = NAMES.map((name, i) => { const k = i + 1, e = [1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1, 2, 1, 2, 1, 2, 1, 3, 2, 3][i], mix = ['nest', 'nest', 'gun'].slice(k < 3 ? 0 : 2, 3).filter(q => k >= 3 || q === 'nest').concat(k >= 5 ? ['can'] : [], k >= 7 ? ['fort'] : []);
     return { k, name, room: Math.floor(i / 8), e, n: Math.min(15, [4, 5, 6, 7, 7, 8, 8, 9][i] || 8 + Math.floor(k / 5) + e), o: k < 3 ? 0 : k < 6 ? 2 : 3 + (k % 3), d: Math.min(1, .05 + k * .042 - (e - 1) * .05), mix, seed: SEEDS[i], par: PARS[i], ...TWEAK[k], ...tune(k) }; })
     .concat(MORE.map((l, i) => ({ k: 25 + i, room: 3 + Math.floor(i / 8), seed: 5000 + i, par: 100, ...l, ...tune(25 + i) })));
+  /* ---------- 黑森林：每國一塊腹地，四周是走不過去的樹，只有一個隘口 ---------- */
+  // 每國：老家、兩座以上的箱子、一座隘口（厚紙堡）。隘口在誰手上，誰的貓才過得去
+  // 種類寫 ? 的是中間沒人要的箱子，每一局隨機；整張地圖也會隨機左右翻面
+  const FOREST = [
+    { name: '兩國對峙', say: '一個對手，一人半邊森林，每國 6 座', e: 1, d: [.43, .65, .77], par: 270,
+      map: '200/540:o1n1 70/520:o1n 330/520:o1n 135/450:o1n 265/450:o1n 95/378:o1f1#=24 200/60:o2n1 330/80:o2n 70/80:o2n 265/150:o2n 135/150:o2n 305/222:o2f1#=24 45/300:?+ 122/300:?+ 200/300:c1',
+      put: 'wood/123/222/286/30 wood/394/222/100/30 wood/277/378/286/30 wood/6/378/100/30' },
+    { name: '三國林道', say: '兩個對手，三塊腹地，每國 4 座', e: 2, d: [.5, .72, .82], par: 320,
+      map: '200/545:o1n1 148/466:o1n 252/466:o1n 200/385:o1f1#=24 91/62:o2n1 45/143:o2n 137/143:o2n 91/222:o2f1#=24 309/62:o3n1 355/143:o3n 263/143:o3n 309/222:o3f1#=24 40/300:? 360/300:? 200/300:c1 40/380:? 360/380:?',
+      put: 'wood/200/-31/44/536 wood/16/222/72/30 wood/200/222/140/30 wood/384/222/72/30 wood/38/662/132/474 wood/362/662/132/474 wood/90/410/28/90 wood/310/410/28/90 wood/132/385/58/30 wood/268/385/58/30' },
+    { name: '四國黑森林', say: '三個對手，四塊腹地，每國 4 座', e: 3, d: [.54, .76, .86], par: 360,
+      map: '91/538:o1n1 45/457:o1n 137/457:o1n 91/378:o1f1#=24 91/62:o2n1 45/143:o2n 137/143:o2n 91/222:o2f1#=24 309/62:o3n1 355/143:o3n 263/143:o3n 309/222:o3f1#=24 309/538:o4n1 355/457:o4n 263/457:o4n 309/378:o4f1#=24 40/300:?+ 200/300:c1',
+      put: 'wood/200/-31/44/536 wood/16/222/72/30 wood/200/222/140/30 wood/384/222/72/30 wood/200/631/44/536 wood/16/378/72/30 wood/200/378/140/30 wood/384/378/72/30 wood/120/300/28/26 wood/280/300/28/26' },
+  ];
+  // 三種難度：[名字, 開局多幾隻]，對手多聰明寫在每張地圖的 d。只有一個對手時牠會專心打你，降一點；三個對手會互打，加一點
+  const HARD = [['輕鬆', 0], ['普通', 4], ['兇猛', 6]];
+  function forest(i, seed, flip, hard = 1) { // 做出一局的關卡資料，存檔時整份跟著存
+    const f = FOREST[i]; let q = seed >>> 0; const R = () => (q = (Math.imul(q, 1664525) + 1013904223) >>> 0) / 4294967296; R(); flip = flip ?? (R() < .5 ? 1 : 0);
+    const turn = x => x.replace(/(^| )(\d+)\//g, (_, a, n) => a + (W - n) + '/'), kinds = ['n', 'n', 'g', 'n1', 'c'];
+    const map = f.map.replace(/\?/g, () => kinds[Math.floor(R() * kinds.length)]);
+    return { k: 98, wood: i + 1, flip, name: f.name + '・' + HARD[hard][0], room: 9, e: f.e, hard, d: f.d[hard], plus: HARD[hard][1], par: f.par, seed: seed | 0, news: 'gate', map: flip ? turn(map) : map, put: flip ? f.put.replace(/(^| )wood\/(\d+)\//g, (_, a, n) => a + 'wood/' + (W - n) + '/') : f.put };
+  }
+
   // 第一次遇到新東西時的說明；1 到 8 關照關卡編號，其他照關卡的 news
   const NEWS = {
     1: ['第一個紙箱', '按住橘色紙箱，拖到另一個再放開，貓就會衝過去。對方數字歸零，箱子就是你的。'],
@@ -409,8 +474,9 @@ const Cats = (() => {
     dark: ['停電了', '看不清楚遠處的箱子有幾隻貓。佔住附近的箱子，周圍就會亮起來。'],
     clash: ['路上會打起來', '不同幫的貓在路上碰到會一隻換一隻，互相抵消。罐頭站和貓草加的力氣也算。'],
 jobs: ['讓箱子自己做事', '點自己的箱子，上排會換成巡邏、守線、騷擾、補給。派好就會一直做，直到你按停止。右上角可以切到「停」，慢慢想再下令。'],
+    gate: ['先破隘口', '腹地四周都是走不過去的森林，只有隘口能進出。隘口在誰手上，誰的貓才過得去，先攻下隘口才打得到裡面。'],
     guard: ['守到時間到', '戴王冠的箱子是你的。撐到時間歸零就過關，被搶走就輸了。'],
   };
-  return { W, H, STEP, CAP, CALM, PERK, KIND, ROBO, mend, roboAt, windAt, UPCOST, SWAP, OPEN, PROPS, ROOMS, LEVELS, NEWS, AIMED, rank, CROWD, JOBS, KEEP, SLOW, slowed, job, canJob, endJob, jobOf, jobSize, slots, post, sprayAt, create, step, send, can, work, skill, think, route, at, danger, power, dist };
+  return { W, H, STEP, CAP, CALM, PERK, KIND, ROBO, mend, roboAt, windAt, UPCOST, SWAP, OPEN, PROPS, ROOMS, LEVELS, NEWS, AIMED, rank, CROWD, JOBS, KEEP, SLOW, slowed, job, canJob, endJob, jobOf, jobSize, slots, post, sprayAt, create, step, send, can, work, skill, think, route, at, danger, power, dist, bar, barOn, reach, stuck, map, FOREST, HARD, forest };
 })();
 if (typeof module !== 'undefined') module.exports = Cats;
